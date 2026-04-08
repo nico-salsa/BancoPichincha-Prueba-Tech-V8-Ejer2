@@ -1,0 +1,15 @@
+HALLAZGOS Y CONCLUSIONES
+
+1. La API publica de Swagger Petstore permite cubrir el flujo solicitado con operaciones REST directas sobre el recurso pet.
+
+2. El entorno es compartido y mutable. Por esa razon el ejercicio debio usar datos unicos por ejecucion para evitar colisiones y falsos positivos.
+
+3. La consulta por estado no es apta para validar cantidades globales ni orden de resultados, porque depende del trafico de terceros. La estrategia correcta fue verificar la presencia de la mascota creada y actualizada dentro de la coleccion devuelta.
+
+4. La automatizacion queda reproducible con Karate y Maven Wrapper, lo que reduce dependencia de herramientas globales de la maquina revisora.
+
+5. La evidencia no se concentra solo en el codigo. El repositorio deja instrucciones de ejecucion, matriz de validaciones, reportes versionados y una traza de commits atomicos para facilitar la revision tecnica.
+
+6. La principal sensibilidad del ejercicio no es funcional sino ambiental: conectividad, disponibilidad del servicio publico y cambios concurrentes de otros consumidores de la API.
+
+7. La corrida validada el 2026-04-08 termino en verde con 1 feature, 1 escenario, 0 fallos y evidencia versionada dentro de `reports/ultima-ejecucion`.
