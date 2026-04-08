@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <link rel="stylesheet" href="../res/bootstrap.min.css"/>
+    <link rel="stylesheet" href="../res/karate-report.css"/>
+    <link rel="icon" href="../res/favicon.ico"/>
+    <script src="../res/alpine.min.js" defer></script>
+    <title>Feature Report</title>
+    <style>
+        .sidebar {
+            position: fixed;
+            top: 56px;
+            bottom: 0;
+            left: 0;
+            width: 220px;
+            overflow-y: auto;
+            border-right: 1px solid var(--bs-border-color);
+        }
+        .main-content {
+            margin-left: 220px;
+            padding: 1rem;
+        }
+        .step-row {
+            border-bottom: 1px solid var(--bs-border-color);
+            padding: 0.25rem 0;
+            font-family: var(--bs-font-monospace);
+            font-size: 0.875rem;
+        }
+        .step-row:hover {
+            background-color: var(--bs-tertiary-bg);
+        }
+        .step-row.clickable {
+            cursor: pointer;
+        }
+        .step-logs {
+            background-color: var(--bs-dark-bg-subtle);
+            border-radius: 0.25rem;
+            margin: 0.25rem 0 0.25rem 50px;
+            padding: 0.5rem;
+            font-size: 0.8rem;
+        }
+        .nav-scenario {
+            font-size: 0.8rem;
+            padding: 0.25rem 0.5rem;
+            border-left: 3px solid transparent;
+        }
+        .nav-scenario:hover {
+            background-color: var(--bs-tertiary-bg);
+        }
+        .nav-scenario.active {
+            border-left-color: var(--bs-primary);
+            background-color: var(--bs-tertiary-bg);
+        }
+        .log-indicator {
+            font-size: 0.6rem;
+            vertical-align: middle;
+        }
+        .nested-call {
+            border-left: 3px solid var(--bs-info);
+            margin: 0.5rem 0 0.5rem 50px;
+            padding-left: 0.5rem;
+            background-color: var(--bs-tertiary-bg);
+        }
+        .nested-scenario {
+            border-radius: 0.25rem;
+            margin: 0.25rem 0;
+            padding: 0.5rem;
+            font-size: 0.85rem;
+        }
+        .nested-scenario .nested-step {
+            font-family: var(--bs-font-monospace);
+            font-size: 0.8rem;
+            padding: 0.125rem 0;
+        }
+        @media (max-width: 768px) {
+            .sidebar { display: none; }
+            .main-content { margin-left: 0; }
+        }
+    </style>
+</head>
+<body x-data="KarateReport.featureData()">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="../karate-summary.html">
+                <img src="../res/karate-logo.svg" alt="Karate" height="32" class="d-inline-block align-middle me-2"/>
+                Karate
+            </a>
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="../karate-summary.html">Summary</a>
+                </li>
+            </ul>
+            <button class="btn btn-sm btn-outline-light ms-2" @click="toggleTheme()" title="Toggle theme">
+                <span x-show="theme === 'light'">&#9790;</span>
+                <span x-show="theme === 'dark'">&#9788;</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Left Sidebar -->
+    <nav class="sidebar bg-body-tertiary pt-3">
+        <div class="px-3 mb-2">
+            <small class="text-muted">Scenarios</small>
+        </div>
+        <template x-for="scenario in data.scenarios" :key="scenario.refId">
+            <a class="nav-scenario d-block text-decoration-none"
+               :class="scenario.passed ? 'text-success' : 'text-danger'"
+               :href="'#' + scenario.refId"
+               :title="scenario.name">
+                <span class="fw-bold" x-text="scenario.refId"></span>
+                <span x-text="scenario.name ? ' ' + truncate(scenario.name, 20) : ''"></span>
+            </a>
+        </template>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content" style="margin-top: 56px;">
+        <nav aria-label="breadcrumb" class="mb-3">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="../karate-summary.html">Summary</a></li>
+                <li class="breadcrumb-item active" aria-current="page" x-text="data.name || data.path">Feature</li>
+            </ol>
+        </nav>
+
+        <h4 x-text="data.name || 'Feature'">Feature Name</h4>
+        <p class="text-muted small" x-text="data.path">path/to/feature</p>
+
+        <!-- Scenarios -->
+        <template x-for="scenario in data.scenarios" :key="scenario.refId">
+            <div class="card mb-3" :id="scenario.refId">
+                <div class="card-header d-flex justify-content-between align-items-center py-2"
+                     :class="scenario.passed ? 'bg-success-subtle' : 'bg-danger-subtle'">
+                    <span>
+                        <span class="fw-bold" x-text="scenario.refId"></span>
+                        <span x-text="scenario.name"></span>
+                        <template x-if="scenario.isOutlineExample">
+                            <span class="badge bg-info ms-1">Outline</span>
+                        </template>
+                        <template x-for="tag in scenario.tags || []" :key="tag">
+                            <span class="badge bg-secondary ms-1" x-text="tag"></span>
+                        </template>
+                    </span>
+                    <span>
+                        <small class="text-muted me-2" x-text="scenario.durationMillis + ' ms'"></small>
+                        <span x-show="scenario.passed" class="badge bg-success">PASS</span>
+                        <span x-show="!scenario.passed" class="badge bg-danger">FAIL</span>
+                    </span>
+                </div>
+                <div class="card-body p-0">
+                    <!-- Steps -->
+                    <template x-for="(step, idx) in scenario.steps" :key="idx">
+                        <div>
+                            <!-- Step Comments -->
+                            <template x-if="step.comments && step.comments.length > 0">
+                                <div class="step-comments px-2 py-1 text-muted fst-italic small"
+                                     style="background-color: var(--bs-tertiary-bg);">
+                                    <template x-for="(comment, cidx) in step.comments" :key="cidx">
+                                        <div x-text="comment"></div>
+                                    </template>
+                                </div>
+                            </template>
+                            <div class="step-row d-flex align-items-start px-2"
+                                 :class="{'clickable': step.hasLogs || step.hasEmbeds || step.hasCallResults}"
+                                 @click="(step.hasLogs || step.hasEmbeds || step.hasCallResults) && (step.expanded = !step.expanded)">
+                                <div class="text-muted me-2" style="width: 40px; text-align: right;">
+                                    <small x-text="'[' + step.line + ']'"></small>
+                                </div>
+                                <div class="flex-grow-1"
+                                     :class="{
+                                         'text-success': step.status === 'passed',
+                                         'text-danger': step.status === 'failed',
+                                         'text-warning': step.status === 'skipped'
+                                     }">
+                                    <span class="text-muted" x-text="step.prefix"></span>
+                                    <span class="fw-bold" x-text="step.keyword"></span>
+                                    <span x-text="step.text"></span>
+                                    <!-- Collapsed indicators -->
+                                    <span x-show="step.hasLogs && !step.expanded"
+                                          class="badge bg-secondary ms-1"
+                                          title="Has logs - click to expand">log</span>
+                                    <span x-show="step.hasEmbeds && !step.expanded"
+                                          class="badge bg-info ms-1"
+                                          :title="(step.embeds?.length || 0) + ' embed(s) - click to expand'"
+                                          x-text="(step.embeds?.length || 0) + ' embed' + ((step.embeds?.length || 0) > 1 ? 's' : '')"></span>
+                                    <span x-show="step.hasCallResults && !step.expanded && (step.callResults?.length || 0) === 1"
+                                          class="badge bg-info ms-1"
+                                          title="Called feature - click to expand">call</span>
+                                    <span x-show="step.hasCallResults && !step.expanded && (step.callResults?.length || 0) > 1"
+                                          class="badge bg-info ms-1"
+                                          :title="(step.callResults?.length || 0) + ' call iterations - click to expand'"
+                                          x-text="(step.callResults?.length || 0) + ' calls'"></span>
+                                </div>
+                                <div class="text-muted ms-2" style="width: 70px; text-align: right;">
+                                    <small x-text="step.durationMillis + ' ms'"></small>
+                                </div>
+                            </div>
+                            <!-- Expandable Logs -->
+                            <div x-show="step.expanded && step.logs"
+                                 x-transition
+                                 class="step-logs">
+                                <pre class="mb-0 text-body" x-text="step.logs"></pre>
+                            </div>
+                            <!-- Expandable Embeds -->
+                            <div x-show="step.expanded && step.embeds && step.embeds.length > 0"
+                                 x-transition
+                                 class="step-embeds mx-2 my-2">
+                                <template x-for="(embed, embedIdx) in (step.embeds || [])" :key="embedIdx">
+                                    <div class="embed-item border rounded p-2 mb-2 bg-body-secondary">
+                                        <template x-if="embed.name">
+                                            <div class="small text-muted mb-1" x-text="embed.name"></div>
+                                        </template>
+                                        <!-- Image -->
+                                        <template x-if="embed.mime_type && embed.mime_type.startsWith('image/')">
+                                            <img :src="'../embeds/' + embed.file" class="img-fluid" style="max-height: 400px;" :alt="embed.name || 'embedded image'">
+                                        </template>
+                                        <!-- HTML (iframe) -->
+                                        <template x-if="embed.mime_type === 'text/html'">
+                                            <iframe :src="'../embeds/' + embed.file" class="w-100 border-0" style="height: 300px;"></iframe>
+                                        </template>
+                                        <!-- Video -->
+                                        <template x-if="embed.mime_type && embed.mime_type.startsWith('video/')">
+                                            <video controls class="w-100" style="max-height: 400px;">
+                                                <source :src="'../embeds/' + embed.file" :type="embed.mime_type">
+                                            </video>
+                                        </template>
+                                        <!-- PDF -->
+                                        <template x-if="embed.mime_type === 'application/pdf'">
+                                            <embed :src="'../embeds/' + embed.file" type="application/pdf" class="w-100" style="height: 400px;">
+                                        </template>
+                                        <!-- Text/JSON/XML (preformatted) -->
+                                        <template x-if="embed.mime_type === 'text/plain' || embed.mime_type === 'application/json' || embed.mime_type === 'application/xml'">
+                                            <div>
+                                                <template x-if="embed.file">
+                                                    <a :href="'../embeds/' + embed.file" class="small" target="_blank">Open file</a>
+                                                </template>
+                                                <template x-if="embed.data">
+                                                    <pre class="bg-dark text-light p-2 rounded mb-0 small" style="max-height: 300px; overflow: auto;" x-text="atob(embed.data)"></pre>
+                                                </template>
+                                            </div>
+                                        </template>
+                                        <!-- Binary/Other (download link) -->
+                                        <template x-if="embed.file && !embed.mime_type?.startsWith('image/') && !embed.mime_type?.startsWith('video/') && embed.mime_type !== 'text/html' && embed.mime_type !== 'application/pdf' && embed.mime_type !== 'text/plain' && embed.mime_type !== 'application/json' && embed.mime_type !== 'application/xml'">
+                                            <a :href="'../embeds/' + embed.file" class="btn btn-sm btn-outline-secondary" download>
+                                                Download (<span x-text="embed.mime_type"></span>)
+                                            </a>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                            <!-- Step Error -->
+                            <template x-if="step.error">
+                                <div class="alert alert-danger py-1 mx-2 my-1 small">
+                                    <pre class="mb-0" x-text="step.error"></pre>
+                                </div>
+                            </template>
+                            <!-- Called Features (from call steps) -->
+                            <template x-if="step.hasCallResults">
+                                <div class="nested-call" x-show="step.expanded" x-transition>
+                                    <template x-for="(calledFeature, fidx) in (step.callResults || [])" :key="fidx">
+                                        <div class="mb-3 pb-2" :class="{'border-bottom': fidx < (step.callResults?.length || 0) - 1}">
+                                            <!-- Iteration header (only show if multiple calls) -->
+                                            <template x-if="(step.callResults?.length || 0) > 1">
+                                                <div class="d-flex align-items-center mb-2">
+                                                    <span class="badge bg-secondary me-2" x-text="'#' + (fidx + 1)"></span>
+                                                    <small class="text-muted" x-text="calledFeature.path || calledFeature.name"></small>
+                                                    <small class="text-muted ms-2" x-text="calledFeature.durationMillis + ' ms'"></small>
+                                                    <span x-show="calledFeature.passed" class="badge bg-success ms-2">PASS</span>
+                                                    <span x-show="!calledFeature.passed" class="badge bg-danger ms-2">FAIL</span>
+                                                </div>
+                                            </template>
+                                            <!-- Single call header (no iteration number) -->
+                                            <template x-if="(step.callResults?.length || 0) === 1">
+                                                <div class="small text-muted mb-1">
+                                                    <span x-text="calledFeature.path || calledFeature.name"></span>
+                                                    <span class="ms-2" x-text="calledFeature.durationMillis + ' ms'"></span>
+                                                </div>
+                                            </template>
+                                            <!-- Scenarios in called feature -->
+                                            <template x-for="(nested, nidx) in (calledFeature.scenarios || [])" :key="nidx">
+                                                <div class="nested-scenario border"
+                                                     :class="nested.passed ? 'border-success' : 'border-danger'">
+                                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                                        <span>
+                                                            <span class="fw-bold" x-text="nested.refId || ('S' + (nidx+1))"></span>
+                                                            <span x-text="nested.name"></span>
+                                                        </span>
+                                                        <span>
+                                                            <small class="text-muted me-2" x-text="nested.durationMillis + ' ms'"></small>
+                                                            <span x-show="nested.passed" class="badge bg-success">PASS</span>
+                                                            <span x-show="!nested.passed" class="badge bg-danger">FAIL</span>
+                                                        </span>
+                                                    </div>
+                                                    <template x-for="(ns, nsidx) in nested.steps" :key="nsidx">
+                                                        <div>
+                                                            <!-- Nested Step Comments -->
+                                                            <template x-if="ns.comments && ns.comments.length > 0">
+                                                                <div class="text-muted fst-italic small ps-2"
+                                                                     style="font-size: 0.75rem;">
+                                                                    <template x-for="(nc, ncidx) in ns.comments" :key="ncidx">
+                                                                        <div x-text="nc"></div>
+                                                                    </template>
+                                                                </div>
+                                                            </template>
+                                                            <div class="nested-step"
+                                                                 :class="{
+                                                                     'text-success': ns.status === 'passed',
+                                                                     'text-danger': ns.status === 'failed',
+                                                                     'text-warning': ns.status === 'skipped'
+                                                                 }">
+                                                                <span class="text-muted" x-text="ns.prefix"></span>
+                                                                <span class="fw-bold" x-text="ns.keyword"></span>
+                                                                <span x-text="ns.text"></span>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="nested.error">
+                                                        <div class="alert alert-danger py-1 my-1 small">
+                                                            <pre class="mb-0" x-text="nested.error"></pre>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <!-- Scenario Error -->
+                <template x-if="scenario.error && !scenario.steps?.some(s => s.error)">
+                    <div class="card-footer bg-danger-subtle">
+                        <pre class="mb-0 small text-danger" x-text="scenario.error"></pre>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </main>
+
+    <script src="../res/bootstrap.bundle.min.js"></script>
+    <script src="../res/karate-report.js"></script>
+    <script id="karate-data" type="application/json">{
+  "path": "target/test-classes/petstore/petstore-api.feature",
+  "name": "Flujo principal de mascotas en Swagger Petstore",
+  "relativePath": "target/test-classes/petstore/petstore-api.feature",
+  "passed": true,
+  "durationMillis": 931,
+  "scenarios": [
+    {
+      "name": "Crear consultar actualizar y validar una mascota",
+      "line": 16,
+      "passed": true,
+      "durationMillis": 908,
+      "startTime": 1775687576022,
+      "endTime": 1775687576930,
+      "refId": "[1:16]",
+      "sectionIndex": 1,
+      "exampleIndex": -1,
+      "isOutlineExample": false,
+      "thread": "thread-1",
+      "tags": [
+        "@petstore",
+        "@flujo-principal"
+      ],
+      "steps": [
+        {
+          "prefix": "*",
+          "keyword": "url",
+          "text": "baseUrl",
+          "line": 4,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "configure",
+          "text": "headers = { Accept: 'application/json', 'Content-Type': 'application/json', api_key: apiKey }",
+          "line": 5,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "petId = java.lang.System.currentTimeMillis()",
+          "line": 6,
+          "status": "passed",
+          "durationMillis": 12,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "seed = '' + petId",
+          "line": 7,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "initialName = 'pet-karate-' + seed",
+          "line": 8,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "updatedName = 'pet-karate-sold-' + seed",
+          "line": 9,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "category = { id: 501, name: 'automatizacion' }",
+          "line": 10,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "tags = [{ id: 601, name: 'karate' }, { id: 602, name: 'petstore' }]",
+          "line": 11,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "newPet = { id: petId, category: category, name: initialName, photoUrls: ['https://example.com/petstore-karate.png'], tags: tags, status: 'available' }",
+          "line": 12,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "print",
+          "text": "{ petId: petId, initialName: initialName, updatedName: updatedName }",
+          "line": 13,
+          "status": "passed",
+          "durationMillis": 7,
+          "hasLogs": true,
+          "logs": "{\"petId\":1775687576038,\"initialName\":\"pet-karate-1775687576038\",\"updatedName\":\"pet-karate-sold-1775687576038\"}\n",
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Given",
+          "keyword": "path",
+          "text": "'pet'",
+          "line": 17,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "request",
+          "text": "newPet",
+          "line": 18,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "When",
+          "keyword": "method",
+          "text": "post",
+          "line": 19,
+          "status": "passed",
+          "durationMillis": 599,
+          "hasLogs": true,
+          "logs": "request:\n1 > POST https://petstore.swagger.io/v2/pet\n1 > Accept: application/json\n1 > Content-Type: application/json; charset=UTF-8\n1 > api_key: special-key\n1 > Host: petstore.swagger.io\n1 > Content-Length: 245\n1 > Connection: keep-alive\n1 > User-Agent: Apache-HttpClient/5.6 (Java/21.0.10)\n{\"id\":1775687576038,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-1775687576038\",\"photoUrls\":[\"https:\\/\\/example.com\\/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"available\"}\n\nresponse time in milliseconds: 89\n1 < 200 POST /v2/pet\n1 < Transfer-Encoding: chunked\n1 < Server: Jetty(9.2.9.v20150224)\n1 < Access-Control-Allow-Origin: *\n1 < Access-Control-Allow-Methods: GET, POST, DELETE, PUT\n1 < Connection: keep-alive\n1 < Date: Wed, 08 Apr 2026 22:32:58 GMT\n1 < Access-Control-Allow-Headers: Content-Type, api_key, Authorization\n1 < Content-Type: application/json\n{\"id\":1775687576038,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-1775687576038\",\"photoUrls\":[\"https://example.com/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"available\"}\n\nPOST https://petstore.swagger.io/v2/pet\n200 (89 ms)\n",
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Then",
+          "keyword": "status",
+          "text": "200",
+          "line": 20,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "match",
+          "text": "response contains { id: '#(petId)', name: '#(initialName)', status: 'available' }",
+          "line": 21,
+          "status": "passed",
+          "durationMillis": 18,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "updatedPet = response",
+          "line": 22,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "set",
+          "text": "updatedPet.name = updatedName",
+          "line": 23,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "set",
+          "text": "updatedPet.status = 'sold'",
+          "line": 24,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Given",
+          "keyword": "path",
+          "text": "'pet', petId",
+          "line": 26,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "When",
+          "keyword": "method",
+          "text": "get",
+          "line": 27,
+          "status": "passed",
+          "durationMillis": 80,
+          "hasLogs": true,
+          "logs": "request:\n2 > GET https://petstore.swagger.io/v2/pet/1775687576038\n2 > Accept: application/json\n2 > Content-Type: application/json\n2 > api_key: special-key\n2 > Host: petstore.swagger.io\n2 > Connection: keep-alive\n2 > User-Agent: Apache-HttpClient/5.6 (Java/21.0.10)\n\nresponse time in milliseconds: 79\n2 < 200 GET /v2/pet/1775687576038\n2 < Transfer-Encoding: chunked\n2 < Server: Jetty(9.2.9.v20150224)\n2 < Access-Control-Allow-Origin: *\n2 < Access-Control-Allow-Methods: GET, POST, DELETE, PUT\n2 < Connection: keep-alive\n2 < Date: Wed, 08 Apr 2026 22:32:58 GMT\n2 < Access-Control-Allow-Headers: Content-Type, api_key, Authorization\n2 < Content-Type: application/json\n{\"id\":1775687576038,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-1775687576038\",\"photoUrls\":[\"https://example.com/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"available\"}\n\nGET https://petstore.swagger.io/v2/pet/1775687576038\n200 (79 ms)\n",
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Then",
+          "keyword": "status",
+          "text": "200",
+          "line": 28,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "match",
+          "text": "response contains { id: '#(petId)', name: '#(initialName)', status: 'available' }",
+          "line": 29,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Given",
+          "keyword": "path",
+          "text": "'pet'",
+          "line": 31,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "request",
+          "text": "updatedPet",
+          "line": 32,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "When",
+          "keyword": "method",
+          "text": "put",
+          "line": 33,
+          "status": "passed",
+          "durationMillis": 81,
+          "hasLogs": true,
+          "logs": "request:\n3 > PUT https://petstore.swagger.io/v2/pet\n3 > Accept: application/json\n3 > Content-Type: application/json\n3 > api_key: special-key\n3 > Host: petstore.swagger.io\n3 > Content-Length: 245\n3 > Connection: keep-alive\n3 > User-Agent: Apache-HttpClient/5.6 (Java/21.0.10)\n{\"id\":1775687576038,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-sold-1775687576038\",\"photoUrls\":[\"https:\\/\\/example.com\\/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"sold\"}\n\nresponse time in milliseconds: 80\n3 < 200 PUT /v2/pet\n3 < Transfer-Encoding: chunked\n3 < Server: Jetty(9.2.9.v20150224)\n3 < Access-Control-Allow-Origin: *\n3 < Access-Control-Allow-Methods: GET, POST, DELETE, PUT\n3 < Connection: keep-alive\n3 < Date: Wed, 08 Apr 2026 22:32:58 GMT\n3 < Access-Control-Allow-Headers: Content-Type, api_key, Authorization\n3 < Content-Type: application/json\n{\"id\":1775687576038,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-sold-1775687576038\",\"photoUrls\":[\"https://example.com/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"sold\"}\n\nPUT https://petstore.swagger.io/v2/pet\n200 (80 ms)\n",
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Then",
+          "keyword": "status",
+          "text": "200",
+          "line": 34,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "match",
+          "text": "response contains { id: '#(petId)', name: '#(updatedName)', status: 'sold' }",
+          "line": 35,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "configure",
+          "text": "retry = { count: 5, interval: 1000 }",
+          "line": 37,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Given",
+          "keyword": "path",
+          "text": "'pet/findByStatus'",
+          "line": 38,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "param",
+          "text": "status = 'sold'",
+          "line": 39,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "And",
+          "keyword": "retry until",
+          "text": "karate.filter(response, function(p){ return p.id == petId && p.name == updatedName && p.status == 'sold' }).length == 1",
+          "line": 40,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "When",
+          "keyword": "method",
+          "text": "get",
+          "line": 41,
+          "status": "passed",
+          "durationMillis": 99,
+          "hasLogs": true,
+          "logs": "request:\n4 > GET https://petstore.swagger.io/v2/pet/findByStatus?status=sold\n4 > Accept: application/json\n4 > Content-Type: application/json\n4 > api_key: special-key\n4 > Host: petstore.swagger.io\n4 > Connection: keep-alive\n4 > User-Agent: Apache-HttpClient/5.6 (Java/21.0.10)\n\nresponse time in milliseconds: 80\n4 < 200 GET /v2/pet/findByStatus\n4 < Transfer-Encoding: chunked\n4 < Server: Jetty(9.2.9.v20150224)\n4 < Access-Control-Allow-Origin: *\n4 < Access-Control-Allow-Methods: GET, POST, DELETE, PUT\n4 < Connection: keep-alive\n4 < Date: Wed, 08 Apr 2026 22:32:58 GMT\n4 < Access-Control-Allow-Headers: Content-Type, api_key, Authorization\n4 < Content-Type: application/json\n[{\"id\":9,\"category\":{\"id\":0,\"name\":\"cats\"},\"name\":\"King Kong\",\"photoUrls\":[\"string\"],\"tags\":[{\"id\":0,\"name\":\"string\"}],\"status\":\"sold\"},{\"id\":9223372036854773917,\"category\":{\"id\":0,\"name\":\"string\"},\"name\":\"boss2.0\",\"photoUrls\":[\"string\"],\"tags\":[{\"id\":0,\"name\":\"string\"}],\"status\":\"sold\"},{\"id\":23327731,\"category\":{\"id\":-92357313,\"name\":\"reprehenderit ut nostrud ut\"},\"name\":\"doggie\",\"photoUrls\":[\"Lorem laboris\",\"laboris\"],\"tags\":[{\"id\":89386643,\"name\":\"elit esse cillum\"},{\"id\":-23396785,\"name\":\"minim consectetur\"}],\"status\":\"sold\"},{\"id\":777123,\"category\":{\"id\":777123,\"name\":\"fish\"},\"name\":\"Nemo\",\"photoUrls\":[\"https://img1.fonwall.ru/o/hl/sea-photography-flower-underwater.jpeg?route=mid&amp;h=750\",\"https://img1.fonwall.ru/o/hl/sea-photography-flower-underwater.jpeg?route=mid&amp;h=750\"],\"tags\":[{\"id\":123,\"name\":\"priff\"},{\"id\":123,\"name\":\"ribka\"}],\"status\":\"sold\"},{\"id\":76621170,\"category\":{\"id\":16364966,\"name\":\"Ut cupidatat velit irure minim\"},\"name\":\"doggie\",\"photoUrls\":[\"dolore quis\",\"elit ea aliqua dolor adipisicing\"],\"tags\":[{\"id\":24591216,\"name\":\"ullamco magna laborum ut\"},{\"id\":52512638,\"name\":\"sunt non Lorem\"}],\"status\":\"sold\"},{\"id\":24364310,\"category\":{\"id\":-12307344,\"name\":\"kitten бфрмалейка\"},\"name\":\"kitten1\",\"photoUrls\":[\"dolor in\",\"occaecat dolore consectetur adipisicing\"],\"tags\":[{\"id\":-22679152,\"name\":\"non ex\"},{\"id\":33284191,\"name\":\"sed pariatur in\"}],\"status\":\"sold\"},{\"id\":1711982,\"category\":{\"id\":52551857,\"name\":\"non Lorem tempor\"},\"name\":\"doggie\",\"photoUrls\":[\"veniam\",\"reprehenderit commodo proident occaecat\"],\"tags\":[{\"id\":-12689894,\"name\":\"veniam mollit\"},{\"id\":-27514803,\"name\":\"sed ullamco ut\"}],\"status\":\"sold\"},{\"id\":9223372036854775458,\"category\":{\"id\":-1545904,\"name\":\"fishs\"},\"name\":\"nemo fish\",\"photoUrls\":[\"fugiat ex\",\"https://img.freepik.com/free-vector/one-goldfish-on-white-background_1308-73185.jpg\"],\"tags\":[{\"id\":78174477,\"name\":\"sint aliquip\"},{\"id\":34196593,\"name\":\"tempor cillum incididunt exercitation veniam\"}],\"status\":\"sold\"},{\"id\":38480305,\"category\":{\"id\":-59161747,\"name\":\"Duis voluptate consequat\"},\"name\":\"doggie\",\"photoUrls\":[\"ex enim \",\"nisi est\"],\"tags\":[{\"id\":49121599,\"name\":\"non anim exercitation\"},{\"id\":2672065,\"name\":\"sint\"}],\"status\":\"sold\"},{\"id\":23437566,\"category\":{\"id\":-46393995,\"name\":\"ex ea culpa\"},\"name\":\"doggie\",\"photoUrls\":[\"ut ex veniam dolor\",\"in aliquip\"],\"tags\":[{\"id\":91638732,\"name\":\"Excepteur ea commodo esse\"},{\"id\":42980181,\"name\":\"nulla officia ut labore\"}],\"status\":\"sold\"},{\"id\":71551342,\"category\":{\"id\":14955550,\"name\":\"ipsum do amet\"},\"name\":\"doggie\",\"photoUrls\":[\"dolore dolor\",\"pariatur elit ea\"],\"tags\":[{\"id\":-17398234,\"name\":\"non ex\"},{\"id\":-32010324,\"name\":\"ut culpa aliqua est non\"}],\"status\":\"sold\"},{\"id\":2022000,\"category\":{\"id\":0,\"name\":\"bird\"},\"name\":\"Star\",\"photoUrls\":[\"string\"],\"tags\":[{\"id\":0,\"name\":\"shy\"}],\"status\":\"sold\"},{\"id\":1979963828,\"category\":{\"id\":1,\"name\":\"dogs\"},\"name\":\"Tina\",\"photoUrls\":[\"\"],\"tags\":[{\"id\":1,\"name\":\"dachshund\"}],\"status\":\"sold\"},{\"id\":1732249370,\"category\":{\"id\":1,\"name\":\"dogs\"},\"name\":\"Tina\",\"photoUrls\":[\"\"],\"tags\":[{\"id\":1,\"name\":\"dachshund\"}],\"status\":\"sold\"},{\"id\":2032366766,\"category\":{\"id\":1,\"name\":\"dogs\"},\"name\":\"Tina\",\"photoUrls\":[\"\"],\"tags\":[{\"id\":1,\"name\":\"dachshund\"}],\"status\":\"sold\"},{\"id\":408886284,\"category\":{\"id\":1,\"name\":\"dogs\"},\"name\":\"Tina\",\"photoUrls\":[\"\"],\"tags\":[{\"id\":1,\"name\":\"dachshund\"}],\"status\":\"sold\"},{\"id\":1001,\"name\":\"PetArthurAtualizado\",\"photoUrls\":[],\"tags\":[],\"status\":\"sold\"},{\"id\":933202144,\"category\":{\"id\":1,\"name\":\"dogs\"},\"name\":\"Tina\",\"photoUrls\":[\"\"],\"tags\":[{\"id\":1,\"name\":\"dachshund\"}],\"status\":\"sold\"},{\"id\":13,\"category\":{\"id\":0,\"name\":\"cats\"},\"photoUrls\":[\"string\"],\"tags\":[{\"id\":0,\"name\":\"string\"}],\"status\":\"sold\"},{\"id\":1775684312,\"category\":{\"id\":1775684312,\"name\":\"dog\"},\"name\":\"hello kity\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775684312,\"name\":\"blank\"}],\"status\":\"sold\"},{\"id\":16456,\"category\":{\"id\":4686},\"name\":\"ô\\uD9FD\\uDD12\u0094\u0089\",\"photoUrls\":[\"\",\"èIÐÝ\\uD9B7\\uDD64\\nðþÖ\\uDA4B\\uDE9DnÈ\",\"\",\")\\u001A\",\"o\",\"#\\uDBCF\\uDCA1p\\u0017\\uDAEE\\uDDFC×\",\"\u008CW\",\"àyÛó\",\"«\"],\"tags\":[],\"status\":\"sold\"},{\"id\":15054,\"category\":{\"id\":0,\"name\":\"\"},\"name\":\"\",\"photoUrls\":[],\"tags\":[],\"status\":\"sold\"},{\"id\":5664,\"category\":{\"id\":4930,\"name\":\"string\"},\"name\":\"doggie\",\"photoUrls\":[\"string\",\"string\"],\"tags\":[{\"id\":7875,\"name\":\"string\"},{\"id\":2423,\"name\":\"string\"}],\"status\":\"sold\"},{\"id\":1775684943,\"category\":{\"id\":1775684943,\"name\":\"dog\"},\"name\":\"hello kity\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775684943,\"name\":\"blank\"}],\"status\":\"sold\"},{\"id\":49199499,\"category\":{\"id\":20305865,\"name\":\"et cupidatat nisi incididunt\"},\"name\":\"doggie\",\"photoUrls\":[\"sunt esse consequat\",\"Ut nostrud anim adipisicing\"],\"tags\":[{\"id\":33995919,\"name\":\"tempor non nostrud\"},{\"id\":-54707686,\"name\":\"qui pariatur\"}],\"status\":\"sold\"},{\"id\":278652334,\"category\":{\"id\":1,\"name\":\"dog\"},\"name\":\"Akita\",\"photoUrls\":[\"string\"],\"tags\":[{\"id\":2021,\"name\":\"sta\"}],\"status\":\"sold\"},{\"id\":50,\"category\":{\"id\":2,\"name\":\"dog_category50\"},\"name\":\"dognamesold\",\"photoUrls\":[\"string\"],\"tags\":[{\"id\":51,\"name\":\"dognamesold\"}],\"status\":\"sold\"},{\"id\":36872199,\"category\":{\"id\":87131763,\"name\":\"consectetur\"},\"name\":\"doggie\",\"photoUrls\":[\"officia\",\"fugiat Duis sint\"],\"tags\":[{\"id\":-32111804,\"name\":\"sit consectetur\"},{\"id\":-4313164,\"name\":\"consectetur nulla laborum id\"}],\"status\":\"sold\"},{\"id\":62348053,\"category\":{\"id\":38125450,\"name\":\"in ipsum eu exercitation\"},\"name\":\"doggie\",\"photoUrls\":[\"reprehenderit velit enim voluptate\",\"sit aliquip\"],\"tags\":[{\"id\":-75638954,\"name\":\"Ut\"},{\"id\":-32534044,\"name\":\"occaecat qui commodo\"}],\"status\":\"sold\"},{\"id\":1775687437,\"category\":{\"id\":1775687437,\"name\":\"dog\"},\"name\":\"hello kity\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775687437,\"name\":\"swagger-codegen-python-pet-tag\"}],\"status\":\"sold\"},{\"id\":1775687440,\"category\":{\"id\":1775687440,\"name\":\"dog\"},\"name\":\"hello kity\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775687440,\"name\":\"swagger-codegen-python-pet-tag\"}],\"status\":\"sold\"},{\"id\":1775687447,\"category\":{\"id\":1775687447,\"name\":\"dog\"},\"name\":\"hello kity\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775687447,\"name\":\"swagger-codegen-python-pet-tag\"}],\"status\":\"sold\"},{\"id\":1775687450,\"category\":{\"id\":1775687450,\"name\":\"dog\"},\"name\":\"hello kity\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775687450,\"name\":\"swagger-codegen-python-pet-tag\"}],\"status\":\"sold\"},{\"id\":1775687453,\"category\":{\"id\":1775687453,\"name\":\"dog\"},\"name\":\"hello kity with updated\",\"photoUrls\":[\"http://foo.bar.com/1\",\"http://foo.bar.com/2\"],\"tags\":[{\"id\":1775687453,\"name\":\"swagger-codegen-python-pet-tag\"}],\"status\":\"sold\"},{\"id\":1775687498721,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-sold-1775687498721\",\"photoUrls\":[\"https://example.com/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"sold\"},{\"id\":1,\"category\":{\"id\":1,\"name\":\"cat\"},\"name\":\"dog\",\"photoUrls\":[],\"tags\":[],\"status\":\"sold\"},{\"id\":1775687555790,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-sold-1775687555790\",\"photoUrls\":[\"https://example.com/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"sold\"},{\"id\":1775687576038,\"category\":{\"id\":501,\"name\":\"automatizacion\"},\"name\":\"pet-karate-sold-1775687576038\",\"photoUrls\":[\"https://example.com/petstore-karate.png\"],\"tags\":[{\"id\":601,\"name\":\"karate\"},{\"id\":602,\"name\":\"petstore\"}],\"status\":\"sold\"}]\n\nGET https://petstore.swagger.io/v2/pet/findByStatus?status=sold\n200 (80 ms)\n",
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "Then",
+          "keyword": "status",
+          "text": "200",
+          "line": 42,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "def",
+          "text": "matchedPets = karate.filter(response, function(p){ return p.id == petId })",
+          "line": 43,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "match",
+          "text": "matchedPets == '#[1]'",
+          "line": 44,
+          "status": "passed",
+          "durationMillis": 1,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        },
+        {
+          "prefix": "*",
+          "keyword": "match",
+          "text": "matchedPets[0] contains { id: '#(petId)', name: '#(updatedName)', status: 'sold' }",
+          "line": 45,
+          "status": "passed",
+          "durationMillis": 0,
+          "hasLogs": false,
+          "hasEmbeds": false,
+          "hasCallResults": false
+        }
+      ]
+    }
+  ]
+}</script>
+</body>
+</html>
